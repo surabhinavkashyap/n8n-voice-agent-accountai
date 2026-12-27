@@ -1,0 +1,241 @@
+{
+  "name": "AccountAI Voice Agent Backend (Ed Donner Week 2)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "accountai-voice-tool",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "elevenlabs-tool-webhook",
+      "name": "ElevenLabs Tool Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 300],
+      "webhookId": "YOUR_WEBHOOK_ID"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.body.tool_name }}",
+                    "rightValue": "record_deal_tool",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.body.tool_name }}",
+                    "rightValue": "schedule_demo_tool",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "route-voice-tool-action",
+      "name": "Route Voice Tool Action",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3,
+      "position": [480, 300]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "YOUR_SHEET_NAME",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {}
+        },
+        "options": {}
+      },
+      "id": "record-deal-in-crm",
+      "name": "Record Deal in CRM",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [740, 180],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n  \"result\": \"Deal recorded for {{ $json.body.customer_name }}. Ask which 2pm EET business-day slot they prefer for the demo.\"\n}",
+        "options": {}
+      },
+      "id": "confirm-deal-recorded",
+      "name": "Confirm Deal Recorded",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1000, 180]
+    },
+    {
+      "parameters": {
+        "calendar": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_CALENDAR_ID",
+          "mode": "id"
+        },
+        "start": "={{ $now }}",
+        "end": "={{ $now.plus(1, 'hour') }}",
+        "additionalFields": {
+          "summary": "=AccountAI Demo - {{ $('ElevenLabs Tool Webhook').item.json.body.customer_name }}"
+        }
+      },
+      "id": "schedule-demo-meeting",
+      "name": "Schedule Demo Meeting",
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.2,
+      "position": [740, 420],
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "YOUR_GOOGLE_CALENDAR_CREDENTIAL_ID",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('ElevenLabs Tool Webhook').item.json.body.email }}",
+        "subject": "AccountAI Demo Confirmation",
+        "emailType": "html",
+        "message": "=<p>Hi {{ $('ElevenLabs Tool Webhook').item.json.body.customer_name }},</p><p>Your AccountAI demo is scheduled for <strong>{{ $('ElevenLabs Tool Webhook').item.json.body.preferred_slot }}</strong>.</p><p>Thank you for your interest—our team will be in touch shortly!</p>",
+        "options": {}
+      },
+      "id": "send-demo-confirmation",
+      "name": "Send Demo Confirmation",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [1000, 420],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "YOUR_GMAIL_CREDENTIAL_ID",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={\"result\": \"Demo scheduled for {{ $('ElevenLabs Tool Webhook').item.json.body.customer_name }} at {{ $('ElevenLabs Tool Webhook').item.json.body.preferred_slot }}. Thank them for their interest and let them know AccountAI will be in touch.\"}",
+        "options": {}
+      },
+      "id": "confirm-demo-scheduled",
+      "name": "Confirm Demo Scheduled",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1260, 420]
+    }
+  ],
+  "connections": {
+    "ElevenLabs Tool Webhook": {
+      "main": [
+        [
+          {
+            "node": "Route Voice Tool Action",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Voice Tool Action": {
+      "main": [
+        [
+          {
+            "node": "Record Deal in CRM",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Schedule Demo Meeting",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record Deal in CRM": {
+      "main": [
+        [
+          {
+            "node": "Confirm Deal Recorded",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Schedule Demo Meeting": {
+      "main": [
+        [
+          {
+            "node": "Send Demo Confirmation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Demo Confirmation": {
+      "main": [
+        [
+          {
+            "node": "Confirm Demo Scheduled",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
